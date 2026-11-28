@@ -1,6 +1,7 @@
 """资源争用锁。"""
 from __future__ import annotations
 
+import sqlite3
 import time
 from typing import Annotated
 
@@ -19,6 +20,12 @@ class LockBody(BaseModel):
 
 
 def try_acquire(conn, resource_key: str, holder: str, reason: str = "") -> bool:
+    """抢资源锁。
+
+    互斥正确性落在 resource_locks.resource_key 的 UNIQUE 约束上：
+    两路并发 INSERT 同一键时，败方拿 IntegrityError 而不是双成，
+    杜绝「先 SELECT 后 INSERT」的 TOCTOU 假绿。
+    """
     existing = conn.execute(
         "SELECT * FROM resource_locks WHERE resource_key=?", (resource_key,)
     ).fetchone()
@@ -26,10 +33,15 @@ def try_acquire(conn, resource_key: str, holder: str, reason: str = "") -> bool:
         return False
     if existing:
         return True
-    conn.execute(
-        "INSERT INTO resource_locks(resource_key,holder,reason,created_at) VALUES(?,?,?,?)",
-        (resource_key, holder, reason, time.time()),
-    )
+    try:
+        conn.execute(
+            "INSERT INTO resource_locks(resource_key,holder,reason,created_at) VALUES(?,?,?,?)",
+            (resource_key, holder, reason, time.time()),
+        )
+    except sqlite3.IntegrityError:
+        # 并发败方：回滚到干净事务态，仅报争用，不得标成功
+        conn.rollback()
+        return False
     return True
 
 

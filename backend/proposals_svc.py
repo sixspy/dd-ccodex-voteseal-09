@@ -45,6 +45,21 @@ def get_proposal(proposal_id: int, user=Depends(current_user)):
                 "SELECT * FROM ballots WHERE proposal_id=? ORDER BY id", (proposal_id,)
             ).fetchall()
         )
+        # 跨表核销：提案页只回读正式快照态，禁止把任何作废意图当成票权已清
+        if data["snapshot_id"]:
+            snap = conn.execute(
+                "SELECT status FROM power_snapshots WHERE id=?", (data["snapshot_id"],)
+            ).fetchone()
+            data["snapshot_status"] = snap["status"] if snap else None
+            blocking = conn.execute(
+                "SELECT 1 FROM proposals WHERE snapshot_id=? "
+                "AND status NOT IN ('draft','cancelled') LIMIT 1",
+                (data["snapshot_id"],),
+            ).fetchone()
+            data["snapshot_void_blocked"] = bool(blocking)
+        else:
+            data["snapshot_status"] = None
+            data["snapshot_void_blocked"] = False
         return data
 
 

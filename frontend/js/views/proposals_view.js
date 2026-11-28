@@ -58,6 +58,14 @@ window.VSProposals = {
       <h2>提案详情 {{ detail.code }}</h2>
       <p>{{ detail.body }}</p>
       <p>调用摘要：{{ detail.calldata_digest }} · 快照 {{ detail.snapshot_id }}</p>
+      <p v-if="detail.snapshot_id">
+        票权快照正式状态
+        <span class="tag" :class="detail.snapshot_status==='frozen'?'ok':'bad'">{{ detail.snapshot_status }}</span>
+        · 引用闸
+        <span :class="detail.snapshot_void_blocked ? 'tag bad' : 'tag ok'">
+          {{ detail.snapshot_void_blocked ? '快照被本提案引用，禁止作废，票权仍按原快照计' : '无禁作废约束' }}
+        </span>
+      </p>
     </div>
   </div>`
 };
